@@ -107,6 +107,7 @@ tr:last-child td { border-bottom: 0; }
 .best-summary { color: var(--accent); font-weight: 750; line-height: 1.55; }
 .best .meta, .assignment .meta { margin-top: .25rem; }
 .assignment-stats { font-size: .87rem; line-height: 1.55; }
+.section-link { color: var(--accent); font-size: .82rem; text-underline-offset: .16em; }
 .harvest-items { margin: 0; padding-left: 1.2rem; font-size: .85rem; line-height: 1.65; }
 .comparison summary { cursor: pointer; font-weight: 650; min-height: 1.8rem; }
 .comparison .horizontal { margin-top: .32rem; max-height: 22rem; }
@@ -124,10 +125,10 @@ tr:last-child td { border-bottom: 0; }
     box-shadow: 0 2px 7px #11192320; }
   .mobile-navigation button { font-size: .84rem; font-weight: 650; white-space: nowrap; }
   button, input, select { min-height: 2.72rem; }
-  .toolbar label:first-child { flex-basis: 100%; }
-  .toolbar { gap: .42rem .7rem; }
+  .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .6rem; }
+  .toolbar label:first-child { grid-column: 1 / -1; }
   .toolbar label { flex-wrap: nowrap; }
-  .toolbar select { max-width: 11rem; }
+  .toolbar select { width: 100%; max-width: 11rem; }
   .portal[data-mobile-view="detail"] .map-panel,
   .portal:not([data-mobile-view="detail"]) .detail,
   .portal:not([data-mobile-view="detail"]) .comparison,
@@ -141,7 +142,11 @@ tr:last-child td { border-bottom: 0; }
   .list-wrap { max-height: none; }
   .list button { min-height: 2.7rem; line-height: 1.4; }
   .list-pagination { display: flex; justify-content: space-between; align-items: center; gap: .3rem; margin-top: .55rem; }
-  .detail, .comparison, .node-index { scroll-margin-top: 3.8rem; }
+  .detail, .comparison, .node-index, .map-area, #node-harvest { scroll-margin-top: 3.8rem; }
+  .detail { gap: .53rem; }
+  .detail-top label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem; align-items: center; }
+  #detail-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .item-control select { max-width: 8.65rem; }
   .detail-section .horizontal table { table-layout: fixed; }
   .detail-section th { white-space: normal; }
   .detail-section th:first-child { width: 37%; }
@@ -212,7 +217,7 @@ tr:last-child td { border-bottom: 0; }
     <section id="node-detail" class="detail card" aria-labelledby="detail-title">
       <div class="detail-top">
         <h2 id="detail-title" tabindex="-1">선택 거점</h2>
-        <h3 id="node-name"></h3>
+        <h3 id="node-name" tabindex="-1"></h3>
         <p id="node-meta" class="meta"></p>
         <label class="meta">생산 작업 <select id="job-select" aria-label="생산 작업"></select></label>
       </div>
@@ -228,7 +233,10 @@ tr:last-child td { border-bottom: 0; }
         <button type="button" id="show-comparison" aria-controls="comparison" aria-expanded="false">후보 비교</button>
       </section>
       <section class="detail-section" aria-labelledby="assignment-title">
-        <h3 id="assignment-title">내 일꾼 배치 예시</h3>
+        <div class="section-heading">
+          <h3 id="assignment-title">내 일꾼 배치 예시</h3>
+          <a id="harvest-shortcut" class="section-link" href="#node-harvest" hidden>획득 기록 보기</a>
+        </div>
         <div class="assignment">
           <p id="assignment-summary"></p>
           <p id="assignment-stats" class="assignment-stats"></p>
@@ -257,7 +265,7 @@ tr:last-child td { border-bottom: 0; }
           </table>
         </div>
       </section>
-      <section class="detail-section" aria-labelledby="harvest-title">
+      <section id="node-harvest" class="detail-section" aria-labelledby="harvest-title">
         <h3 id="harvest-title">거점 획득 기록</h3>
         <p id="harvest-summary" class="meta"></p>
         <ul id="harvest-items" class="harvest-items"></ul>
@@ -396,9 +404,9 @@ function showMobileView(view, jump = false) {
   if (view !== "map") setMapDrag(false);
   if (view === "map") requestAnimationFrame(sizeMap);
   if (jump && mobile.matches) {
-    const panel = byId("node-detail");
-    byId("detail-title").focus({ preventScroll: true });
-    panel.scrollIntoView({ block: "start" });
+    const panels = { detail: "node-detail", list: "node-index", map: "map-area" };
+    if (view === "detail") byId("node-name").focus({ preventScroll: true });
+    byId(panels[view]).scrollIntoView({ block: "start" });
   }
 }
 
@@ -475,6 +483,8 @@ function showPublishedWorker(job, resource) {
   text("assignment-meta", [assignment?.basis, assignment?.seconds && "게임 표시 " + duration(assignment.seconds),
     worker && "예상 1회 " + duration(worker.seconds) + " · 시간당 " + fixedFormat.format(worker.perHour) + "개"]
     .filter(Boolean).join(" · "));
+  byId("harvest-shortcut").hidden = !harvests;
+  if (harvests) text("harvest-shortcut", `획득 ${quantityFormat.format(harvests.count)}건 보기`);
   text("harvest-summary", harvests ? `누적 ${quantityFormat.format(harvests.count)}건 · 기록당 평균 획득량`
     + (harvests.meanSeconds ? " · 평균 실측 " + duration(harvests.meanSeconds) : "") : "공개 획득 기록 없음");
   const items = harvests ? Object.entries(harvests.items).sort((a, b) => b[1] - a[1]).map(([item, total]) =>
@@ -513,7 +523,7 @@ function showDetail() {
   byId("products").replaceChildren(...productRows);
   ranked = rankCandidates(job, catalog.workers, resource, focusedTown, selectedItem);
   const best = ranked[0];
-  text("best-summary", best ? "BEST " + best.name + " · " + city(best.home) + " · 시간당 " + fixedFormat.format(best.perHour) + "개" : "비교할 후보가 없습니다.");
+  text("best-summary", best ? "기준 1위 " + best.name + " · " + city(best.home) + " · 시간당 " + fixedFormat.format(best.perHour) + "개" : "비교할 후보가 없습니다.");
   text("best-meta", best ? "작업속도 " + best.work + " (최저 " + fixedFormat.format(best.minimum) + ") · 이동속도 " + best.move + " · 행운 " + best.luck + " · 1회 " + duration(best.seconds) : "");
   showPublishedWorker(job, resource);
   if (!byId("comparison").hidden) compareRows();
@@ -568,7 +578,7 @@ byId("town").addEventListener("change", filterNodes);
 byId("assigned-only").addEventListener("change", filterNodes);
 byId("mobile-navigation").addEventListener("click", event => {
   const button = event.target.closest("[data-view]");
-  if (button) showMobileView(button.dataset.view);
+  if (button) showMobileView(button.dataset.view, true);
 });
 byId("list-prev").addEventListener("click", () => { listPage--; nodeList(); byId("node-index").scrollIntoView({ block: "start" }); });
 byId("list-next").addEventListener("click", () => { listPage++; nodeList(); byId("node-index").scrollIntoView({ block: "start" }); });
