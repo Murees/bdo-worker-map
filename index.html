@@ -135,6 +135,11 @@ button:disabled { opacity: .5; cursor: default; }
 .answer .score { text-align: right; color: var(--accent); align-self: center; }
 .answer .score strong { display: block; font-size: clamp(1.4rem, 5vw, 2.25rem); line-height: 1.18; white-space: nowrap; }
 .worker-answer h3 { font-size: clamp(1.18rem, 4.2vw, 1.5rem); margin: .16rem 0 .25rem; }
+.worker-conditions { display: flex; flex-wrap: wrap; gap: .26rem .8rem; color: var(--muted); font-size: .88rem; }
+.worker-conditions > span { display: inline-flex; align-items: baseline; gap: .26rem; white-space: nowrap; }
+.worker-conditions strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.worker-answer .worker-conditions { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: .35rem; padding-top: .5rem; }
+.result-worker .worker-conditions { display: flex; font-size: .79rem; gap: .1rem .6rem; margin-top: .15rem; }
 .disclosures { display: grid; gap: .42rem; }
 .disclosure > summary { cursor: pointer; padding: .75rem .92rem; font-weight: 720; }
 .disclosure[open] > summary { border-bottom: 1px solid var(--line); }
@@ -168,9 +173,24 @@ th.numeric, td.numeric { text-align: right; }
 .map:active { cursor: grabbing; }
 #map-tip { position: absolute; top: .45rem; left: .45rem; max-width: calc(100% - .9rem); font-size: .85rem;
   padding: .3rem .46rem; background: var(--surface); border: 1px solid var(--line); border-radius: .4rem; pointer-events: none; }
-.map-picker { margin-top: .48rem; padding: .58rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--search-bg); }
-.map-options { display: grid; gap: .32rem; margin-top: .3rem; }
-.map-options button { text-align: left; justify-content: flex-start; }
+.map-picker {
+  position: absolute; z-index: 2; inset: auto .48rem .48rem;
+  max-inline-size: 24rem; max-block-size: min(16rem, calc(100% - .96rem)); display: grid;
+  grid-template-rows: auto minmax(0, 1fr); gap: .32rem; padding: .55rem;
+  background: var(--surface); box-shadow: 0 3px 18px #15281d36;
+}
+.map-picker-tools { display: flex; gap: .25rem; flex-wrap: wrap; font-size: .8rem; }
+.map-picker-tools button { padding-inline: .48rem; }
+.map-options { display: grid; align-content: start; gap: .28rem; overflow: auto; overscroll-behavior: contain; }
+.map-options button { display: grid; justify-content: stretch; align-content: center; text-align: left; overflow-wrap: anywhere; }
+.map-options button strong { font-size: .94rem; }
+.map-shortcut {
+  display: none; position: absolute; z-index: 1; inset: auto .48rem .48rem;
+  justify-content: space-between; gap: .32rem; box-shadow: 0 2px 10px #15281d2b;
+}
+.map-shortcut span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.map-shortcut span:last-child { color: var(--accent); flex: none; white-space: nowrap; }
+.map-picker:not([hidden]) + .map-shortcut { visibility: hidden; }
 .profit-filters { display: flex; flex-wrap: wrap; gap: .5rem .75rem; }
 .profit-filters label { flex: 0 1 12rem; }
 .profit-winner h3 { font-size: clamp(1.16rem, 3vw, 1.45rem); margin-top: .2rem; }
@@ -199,6 +219,7 @@ th.numeric, td.numeric { text-align: right; }
   .site-navigation a { min-width: 0; padding: .62rem .25rem; }
   .map-layout { grid-template-columns: minmax(0, 1fr); }
   .map { height: clamp(15rem, 44dvh, 22rem); }
+  .map-shortcut { display: flex; align-items: center; font-size: .85rem; }
 }
 @media (max-width: 530px) {
   .find-form { grid-template-columns: minmax(0, 1fr) auto; }
@@ -298,6 +319,7 @@ th.numeric, td.numeric { text-align: right; }
         <p id="best-meta" class="meta"></p>
       </div>
       <p id="best-score" class="score"><strong id="best-amount"></strong><span class="meta">시간당 예상</span></p>
+      <div id="best-conditions" class="worker-conditions" hidden></div>
     </div>
     <div class="disclosures">
       <details id="recommendation-options" class="disclosure card">
@@ -315,7 +337,7 @@ th.numeric, td.numeric { text-align: right; }
           <p class="basis">장인 40레벨 중앙값에 작업속도 5를 더해 비교합니다.</p>
           <div class="table-container"><table class="comparison-table" aria-label="일꾼 후보 순위">
             <thead><tr><th scope="col">순위</th><th scope="col">일꾼</th><th scope="col">출발 마을</th>
-              <th scope="col" class="numeric">작업속도</th><th scope="col" class="numeric">최저 작업</th>
+              <th scope="col" class="numeric">작업속도</th><th scope="col" class="numeric">최소 작업속도</th>
               <th scope="col" class="numeric">이동속도</th><th scope="col" class="numeric">행운</th>
               <th scope="col" class="numeric">1회 작업</th><th scope="col" class="numeric">시간당 획득</th></tr></thead>
             <tbody id="candidates"></tbody>
@@ -374,18 +396,28 @@ th.numeric, td.numeric { text-align: right; }
         </div>
         <p class="map-key meta"><span><i class="marker"></i>마을</span><span><i class="marker job"></i>생산 거점</span><span><i class="marker worker"></i>배치 거점</span><span id="map-help"></span></p>
         <div class="map-frame">
-          <canvas id="map" class="map" aria-label="생산 거점 지도"></canvas>
+          <canvas id="map" class="map" aria-label="생산 거점 지도" aria-describedby="map-help"></canvas>
           <span id="map-tip" hidden></span>
-        </div>
-        <div id="map-picker" class="map-picker" hidden>
-          <div class="section-heading"><h3>겹친 생산 거점 선택</h3><button id="close-map-picker" type="button">닫기</button></div>
-          <div id="map-options" class="map-options"></div>
+          <div id="map-picker" class="map-picker card" role="region" aria-labelledby="map-picker-title" hidden>
+            <div class="section-heading">
+              <h3 id="map-picker-title">가까운 거점 선택</h3>
+              <div class="map-picker-tools">
+                <button id="zoom-map-picker" type="button">이 위치 확대</button>
+                <button id="close-map-picker" type="button">닫기</button>
+              </div>
+            </div>
+            <div id="map-options" class="map-options"></div>
+          </div>
+          <a id="map-shortcut" class="button map-shortcut" href="#find" hidden>
+            <span id="map-shortcut-name"></span><span>추천 보기 →</span>
+          </a>
         </div>
       </div>
       <div id="map-selection" class="map-selection card">
         <h3 id="map-node" tabindex="-1">지도에서 거점을 선택하세요</h3>
         <p id="map-recommendation"></p>
         <p id="map-products" class="meta"></p>
+        <div id="map-conditions" class="worker-conditions" hidden></div>
         <a id="map-detail-link" class="button" href="#find" hidden>일꾼 상세 보기</a>
         <a id="map-search-link" class="back-link" href="#find">검색 결과로 보기 →</a>
       </div>
@@ -582,6 +614,7 @@ function showPrimaryView() {
   byId("node-detail").hidden = view !== "detail";
   byId("map-view").hidden = view !== "map";
   byId("daily-profit").hidden = view !== "profit";
+  if (previous === "map" && view !== "map") closeMapPicker();
   const activeHash = view === "map" || view === "profit" ? hash : "#find";
   for (const link of byId("site-navigation").querySelectorAll("a")) {
     if (link.hash === activeHash) link.setAttribute("aria-current", "page");
@@ -716,6 +749,19 @@ function showDailyProfit(keepOpen = false) {
   if (profitLimit < rows.length) text("profit-more", "순위 더 보기 · " + amount(profitLimit) + " / " + amount(rows.length) + "곳");
 }
 
+function renderWorkerConditions(container, worker) {
+  container.hidden = !worker;
+  const fields = worker ? [
+    ["최소 작업속도", fixedFormat.format(worker.minimum) + " 이상"],
+    ["이동속도", fixedFormat.format(Number(worker.move))]
+  ] : [];
+  container.replaceChildren(...fields.map(([label, value]) => {
+    const condition = make("span");
+    condition.append(make("span", label), make("strong", value));
+    return condition;
+  }));
+}
+
 function nodeList() {
   const pages = Math.max(1, Math.ceil(matched.length / pageSize));
   listPage = Math.min(listPage, pages - 1);
@@ -733,7 +779,10 @@ function nodeList() {
     const worker = make("span", null, "result-worker");
     const score = make("span", null, "score");
     if (best) {
-      worker.append(make("span", best.name, "worker-label"), make("span", city(best.home) + " 출발", "meta"));
+      const conditions = make("span", null, "worker-conditions");
+      renderWorkerConditions(conditions, best);
+      worker.append(make("span", best.name, "worker-label"),
+        make("span", city(best.home) + " 출발", "meta"), conditions);
       score.append(make("strong", answerFormat.format(best.perHour) + "개"), make("span", "시간당", "meta"));
     } else {
       worker.append(make("span", "추천 자료 없음", "meta"));
@@ -824,9 +873,14 @@ function showMapSelection() {
   text("map-products", best ? (searchItem ? itemLabel(searchItem) : "전체 생산품")
     + " · 시간당 " + answerFormat.format(best.perHour) + "개"
     : !matched.length ? "검색 조건에 맞는 생산 거점이 없습니다." : "");
-  const link = byId("map-detail-link");
-  link.hidden = !job;
-  link.href = job ? "#node-" + job.id : "#find";
+  renderWorkerConditions(byId("map-conditions"), best);
+  for (const id of ["map-detail-link", "map-shortcut"]) {
+    const link = byId(id);
+    link.hidden = !job;
+    link.href = job ? "#node-" + job.id : "#find";
+    link.dataset.node = job?.id ?? "";
+  }
+  text("map-shortcut-name", job ? jobName(job) + disambiguator(job) : "");
   byId("focus-map").disabled = !job;
 }
 
@@ -836,8 +890,6 @@ function selectMapNode(id) {
   selected = id;
   showMapSelection();
   drawMap();
-  byId("map-node").focus({ preventScroll: true });
-  if (mobile.matches) byId("map-selection").scrollIntoView({ block: "nearest" });
 }
 
 function openJob(id, item, town) {
@@ -855,7 +907,7 @@ function compareRows() {
     addCell(row, (i + 1) + "위");
     addCell(row, worker.name);
     addCell(row, city(worker.home));
-    for (const [label, value] of [["작업속도", Number(worker.work)], ["최저 작업", worker.minimum],
+    for (const [label, value] of [["작업속도", Number(worker.work)], ["최소 작업속도", worker.minimum],
                                  ["이동속도", Number(worker.move)], ["행운", Number(worker.luck)]]) {
       addCell(row, fixedFormat.format(value), "numeric").dataset.label = label;
     }
@@ -924,6 +976,7 @@ function showDetail() {
   text("best-meta", best ? city(best.home) + " 출발 · 1회 " + duration(best.seconds) : "");
   text("best-amount", best ? answerFormat.format(best.perHour) + "개" : "");
   byId("best-score").hidden = !best;
+  renderWorkerConditions(byId("best-conditions"), best);
 
   const workload = workloadFor(job, resource);
   byId("resource-metrics").replaceChildren(make("span", "기본 작업량 " + amount(Number(job.base))),
@@ -985,12 +1038,9 @@ for (const [button, offset] of [["list-prev", -1], ["list-next", 1]]) {
   });
 }
 byId("node-list").addEventListener("click", event => resultLink(event, event.target.closest("a[data-node]"), searchItem, focusedTown));
-byId("map-detail-link").addEventListener("click", event => {
-  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-    event.preventDefault();
-    openJob(selected, searchItem, focusedTown);
-  }
-});
+for (const id of ["map-detail-link", "map-shortcut"]) {
+  byId(id).addEventListener("click", event => resultLink(event, event.currentTarget, searchItem, focusedTown));
+}
 byId("profit-ranks").addEventListener("click", event => {
   const target = event.target.closest("a[data-node]");
   resultLink(event, target, Number(target?.dataset.item), 0);
@@ -1070,6 +1120,8 @@ let dimensions = { width: 1, height: 1, density: 1 };
 let jobPositions = [];
 let drag = null;
 let touchGesture = null;
+let mapPickAnchor = null;
+const mapTapSlop = 10;
 function scale() {
   return Math.min((dimensions.width - 24) / (bounds[1] - bounds[0]),
     (dimensions.height - 24) / (bounds[3] - bounds[2])) * camera.zoom;
@@ -1124,7 +1176,7 @@ function drawMap() {
     const [x, y] = positions.get(job.id) ?? positions.get(job.parent);
     if (x < 0 || x > width || y < 0 || y > height) continue;
     const assigned = snapshot.assignments?.[job.id];
-    const radius = assigned ? (camera.zoom > 1.5 ? 5 : 3.6) : (camera.zoom > 1.5 ? 3.5 : 2.7);
+    const radius = assigned ? (camera.zoom > 1.5 ? 5.6 : 4.2) : (camera.zoom > 1.5 ? 4.2 : 3.3);
     const selectedPoint = job.id === selected;
     jobPositions.push({ id: job.id, x, y, radius: selectedPoint ? 7 : radius, diamond: !!assigned && !selectedPoint });
     context.fillStyle = assigned ? mapColors.worker : resourceFor(job).percent != null ? mapColors.job : mapColors.town;
@@ -1192,20 +1244,38 @@ function zoomAt(factor, x = dimensions.width / 2, y = dimensions.height / 2) {
   camera.x += ox * correction; camera.y -= oy * correction;
   drawMap();
 }
-function mapHits(event) {
+function mapPosition(event) {
   const box = map.getBoundingClientRect();
-  const x = event.clientX - box.left - map.clientLeft, y = event.clientY - box.top - map.clientTop;
-  const hits = jobPositions.filter(point => {
-    const dx = point.x - x, dy = point.y - y;
-    return (point.diamond ? Math.abs(dx) + Math.abs(dy) : Math.hypot(dx, dy)) <= point.radius;
-  });
-  return hits.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y) || a.id - b.id);
+  return { x: event.clientX - box.left - map.clientLeft, y: event.clientY - box.top - map.clientTop };
 }
+
+function mapHits(position, touch = false) {
+  const radius = touch ? 21 : 12;
+  const gap = touch ? 6 : 4;
+  const hits = [];
+  for (const point of jobPositions) {
+    const dx = point.x - position.x, dy = point.y - position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > radius) continue;
+    const onMarker = (point.diamond ? Math.abs(dx) + Math.abs(dy) : distance) <= point.radius;
+    hits.push({ id: point.id, distance, onMarker });
+  }
+  hits.sort((a, b) => a.distance - b.distance || a.id - b.id);
+  const exact = hits.filter(hit => hit.onMarker);
+  if (exact.length) return exact;
+  if (!hits.length) return hits;
+  return hits.filter(hit => hit.distance <= hits[0].distance + gap);
+}
+
 function closeMapPicker() {
   byId("map-picker").hidden = true;
+  mapPickAnchor = null;
 }
-function chooseAtMap(event) {
-  const hits = mapHits(event);
+
+function chooseAtMap(event, touch = false) {
+  const position = mapPosition(event);
+  const hits = mapHits(position, touch);
+  byId("map-tip").hidden = true;
   closeMapPicker();
   if (!hits.length) return;
   if (hits.length === 1) {
@@ -1214,27 +1284,38 @@ function chooseAtMap(event) {
   }
   const options = hits.map(point => {
     const job = jobs.get(point.id);
-    const label = job.products.slice(0, 2).map(row => itemLabel(row[0])).join(", ");
-    const duplicate = hits.filter(other => jobName(jobs.get(other.id)) === jobName(job)).length > 1;
-    const button = make("button", [jobName(job), label, duplicate ? `ID ${point.id}` : ""].filter(Boolean).join(" · "));
+    const products = searchItem ? itemLabel(searchItem)
+      : job.products.slice(0, 3).map(row => itemLabel(row[0])).join(" · ");
+    const button = make("button");
     button.type = "button";
     button.dataset.node = point.id;
+    button.append(make("strong", jobName(job) + disambiguator(job)), make("span", products, "meta"));
     return button;
   });
+  mapPickAnchor = position;
+  byId("zoom-map-picker").hidden = camera.zoom >= 12;
   byId("map-options").replaceChildren(...options);
+  byId("map-options").scrollTop = 0;
   byId("map-picker").hidden = false;
-  if (mobile.matches) byId("map-picker").scrollIntoView({ block: "nearest" });
 }
 byId("close-map-picker").addEventListener("click", closeMapPicker);
+byId("map-picker").addEventListener("keydown", event => {
+  if (event.key === "Escape") closeMapPicker();
+});
+byId("zoom-map-picker").addEventListener("click", () => {
+  if (mapPickAnchor) zoomAt(1.75, mapPickAnchor.x, mapPickAnchor.y);
+});
 byId("map-options").addEventListener("click", event => {
   const button = event.target.closest("button[data-node]");
-  if (button) selectMapNode(Number(button.dataset.node));
+  if (!button) return;
+  selectMapNode(Number(button.dataset.node));
+  if (event.detail === 0) byId(mobile.matches ? "map-shortcut" : "map-detail-link").focus();
 });
 map.addEventListener("wheel", event => {
   if (mobile.matches) return;
   event.preventDefault();
-  const box = map.getBoundingClientRect();
-  zoomAt(event.deltaY < 0 ? 1.16 : 1 / 1.16, event.clientX - box.left, event.clientY - box.top);
+  const { x, y } = mapPosition(event);
+  zoomAt(event.deltaY < 0 ? 1.16 : 1 / 1.16, x, y);
 }, { passive: false });
 map.addEventListener("pointerdown", event => {
   if (event.pointerType === "touch" || event.button !== 0 || drag) return;
@@ -1254,7 +1335,7 @@ map.addEventListener("pointermove", event => {
       drawMap();
     }
   } else {
-    const hits = mapHits(event);
+    const hits = mapHits(mapPosition(event));
     byId("map-tip").hidden = !hits.length;
     if (hits.length) text("map-tip", hits.length === 1 ? jobName(jobs.get(hits[0].id)) : `${hits.length}곳 · 눌러서 선택`);
   }
@@ -1301,7 +1382,7 @@ map.addEventListener("touchmove", event => {
     touchGesture = { pinch: current };
   } else if (touchGesture?.tap != null) {
     const point = event.touches[0];
-    if (Math.hypot(point.clientX - touchGesture.x, point.clientY - touchGesture.y) > 6) touchGesture = null;
+    if (Math.hypot(point.clientX - touchGesture.x, point.clientY - touchGesture.y) > mapTapSlop) touchGesture = null;
   }
 }, { passive: false });
 map.addEventListener("touchend", event => {
@@ -1310,9 +1391,12 @@ map.addEventListener("touchend", event => {
     return;
   }
   const point = Array.from(event.changedTouches).find(end => end.identifier === touchGesture?.tap);
-  if (point && Math.hypot(point.clientX - touchGesture.x, point.clientY - touchGesture.y) <= 6) chooseAtMap(point);
+  if (point && Math.hypot(point.clientX - touchGesture.x, point.clientY - touchGesture.y) <= mapTapSlop) {
+    if (event.cancelable) event.preventDefault();
+    chooseAtMap(point, true);
+  }
   touchGesture = null;
-});
+}, { passive: false });
 map.addEventListener("touchcancel", () => { touchGesture = null; });
 byId("focus-map").addEventListener("click", focusMap);
 byId("reset-map").addEventListener("click", () => {
