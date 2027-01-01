@@ -244,7 +244,7 @@ th.numeric, td.numeric { text-align: right; }
 
   <section id="query-panel" class="query-panel card" aria-label="거점 검색">
     <div id="search-intro" class="search-intro">
-      <h2>어느 거점에 일꾼을 보낼까요?</h2>
+      <h2>일꾼을 어디에 보낼까요?</h2>
       <p>거점이나 재료를 검색하면 추천 일꾼과 시간당 획득량이 나옵니다.</p>
     </div>
     <form id="find-form" class="find-form" role="search">
@@ -576,7 +576,7 @@ function showPrimaryView() {
   const previous = view;
   view = jobs.has(nodeId) ? "detail" : hash === "#daily-profit" ? "profit" : hash === "#map-view" ? "map" : "find";
   byId("query-panel").hidden = view !== "find" && view !== "map";
-  byId("search-intro").hidden = view !== "find";
+  byId("search-intro").hidden = view !== "find" || hasSearchFilter();
   byId("quick-search").hidden = view !== "find";
   byId("finder").hidden = view !== "find";
   byId("node-detail").hidden = view !== "detail";
@@ -619,8 +619,12 @@ function latestRecordedRevenue() {
   return winner?.net == null ? null : { day, winner };
 }
 
+function hasSearchFilter() {
+  return Boolean(norm(byId("search").value) || focusedTown || byId("assigned-only").checked);
+}
+
 function showLatestRank() {
-  if (norm(byId("search").value) || focusedTown || byId("assigned-only").checked) {
+  if (hasSearchFilter()) {
     byId("latest-rank").hidden = true;
     return;
   }
@@ -796,6 +800,7 @@ function filterNodes({ resetPage = true } = {}) {
       return button;
     }));
   nodeList();
+  byId("search-intro").hidden = view !== "find" || hasSearchFilter();
   showLatestRank();
   if (view === "map") showMapSelection();
   if (view === "detail") showDetail();
