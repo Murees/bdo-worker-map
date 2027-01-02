@@ -585,6 +585,7 @@ let focusedTown = 0;
 let ranked = [];
 let listPage = 0;
 let profitLimit = 12;
+let selectedProfitDay = "";
 let showAllCandidates = false;
 const pageSize = 12;
 const adjustments = new Map();
@@ -674,7 +675,7 @@ function showDailyProfit(keepOpen = false) {
   const dates = Object.keys(revenue?.days ?? {}).sort().reverse();
   const datePicker = byId("profit-day");
   const itemPicker = byId("profit-item");
-  const day = dates.includes(datePicker.value) ? datePicker.value : dates[0];
+  const day = dates.includes(selectedProfitDay) ? selectedProfitDay : dates[0];
   const items = new Set(Object.values(revenue?.days[day] ?? {}).flatMap(products => Object.keys(products)));
   const selectedProduct = items.has(itemPicker.value) ? itemPicker.value : "";
   datePicker.replaceChildren(...dates.map(date => new Option(date, date)));
@@ -1090,7 +1091,11 @@ byId("candidate-more").addEventListener("click", () => {
   compareRows();
 });
 for (const id of ["profit-day", "profit-item"]) {
-  byId(id).addEventListener("change", () => {
+  byId(id).addEventListener("change", event => {
+    if (id === "profit-day") {
+      const datePicker = event.currentTarget;
+      selectedProfitDay = datePicker.selectedIndex > 0 ? datePicker.value : "";
+    }
     profitLimit = 12;
     showDailyProfit();
   });
